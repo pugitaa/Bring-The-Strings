@@ -1,0 +1,45 @@
+name: Compilar APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar el proyecto (descomprime el ZIP si hace falta)
+        run: |
+          set -e
+          ZIP=$(ls -1 BleedTheStrings*.zip 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Usando $ZIP"
+            rm -rf _proyecto && mkdir _proyecto
+            unzip -q "$ZIP" -d _proyecto
+            BUSCAR=_proyecto
+          else
+            BUSCAR=.
+          fi
+          F=$(find "$BUSCAR" -maxdepth 4 -name settings.gradle.kts | head -n 1)
+          if [ -z "$F" ]; then echo "No encontré el proyecto. Sube BleedTheStrings.zip a la raíz del repositorio."; exit 1; fi
+          echo "DIR=$(dirname "$F")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar
+        run: gradle -p "$DIR" :app:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BleedTheStrings-APK
+          path: ${{ env.DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
